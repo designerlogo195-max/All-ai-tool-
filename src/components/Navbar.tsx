@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 
 interface NavbarProps {
-  user: UserProfile;
+  user: UserProfile | null;
   currentView: string;
   onNavigate: (view: string) => void;
   activeCategory: ToolCategory;
@@ -56,8 +56,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
-  const isPremium = user.plan === "premium" || user.plan === "Premium Plan";
-  const genCount = user.generationCount || 0;
+  const isPremium = user?.plan === "premium" || user?.plan === "Premium Plan";
+  const genCount = user?.generationCount || 0;
+  const userEmail = user?.email || "";
 
   return (
     <header className="sticky top-0 z-50 bg-[#09090b]/95 backdrop-blur-md border-b border-slate-800 text-slate-100">
@@ -171,17 +172,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Admin Dashboard Access */}
+          {/* Admin Panel Button */}
           <button
             onClick={() => onNavigate("admin-payments")}
             className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition flex items-center gap-1.5 cursor-pointer ${
               currentView === "admin-payments"
-                ? "bg-purple-600/10 text-purple-400 border-purple-500/30"
-                : "bg-[#0c0c0e] text-slate-400 border-slate-800 hover:text-slate-200"
+                ? "bg-purple-600/10 text-purple-400 border-purple-500/30 font-bold"
+                : "bg-[#0c0c0e] text-slate-300 border-slate-800 hover:bg-slate-800"
             }`}
-            title="Admin Payments Dashboard"
+            title="Admin Control Panel"
           >
-            <CreditCard className="w-3.5 h-3.5" /> Payments
+            <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
+            Admin Panel
           </button>
 
           <button
@@ -197,31 +199,32 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           {/* User Profile Dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-              className="flex items-center gap-2.5 p-1.5 pr-3 bg-[#0c0c0e] hover:bg-slate-800 rounded-xl border border-slate-800 transition cursor-pointer"
-            >
-              <img
-                src={
-                  user.photoURL ||
-                  `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(
-                    user.displayName || user.email || "User"
-                  )}`
-                }
-                alt="Profile"
-                className="w-8 h-8 rounded-lg object-cover border border-slate-700 bg-slate-800"
-              />
-              <div className="text-left">
-                <span className="text-xs font-semibold text-white block max-w-[110px] truncate leading-tight">
-                  {user.displayName || "Subscriber"}
-                </span>
-                <span className="text-[10px] text-slate-400 block max-w-[110px] truncate">
-                  {user.email}
-                </span>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-1" />
-            </button>
+          {user && (
+            <div className="relative">
+              <button
+                onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+                className="flex items-center gap-2.5 p-1.5 pr-3 bg-[#0c0c0e] hover:bg-slate-800 rounded-xl border border-slate-800 transition cursor-pointer"
+              >
+                <img
+                  src={
+                    user.photoURL ||
+                    `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(
+                      user.displayName || user.email || "User"
+                    )}`
+                  }
+                  alt="Profile"
+                  className="w-8 h-8 rounded-lg object-cover border border-slate-700 bg-slate-800"
+                />
+                <div className="text-left">
+                  <span className="text-xs font-semibold text-white block max-w-[110px] truncate leading-tight">
+                    {user.displayName || "Subscriber"}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block max-w-[110px] truncate">
+                    {user.email}
+                  </span>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-1" />
+              </button>
 
             {profileDropdownOpen && (
               <div className="absolute right-0 mt-2 w-64 bg-[#0c0c0e] border border-slate-800 rounded-2xl shadow-2xl p-3 z-50 space-y-2">
@@ -269,10 +272,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onNavigate("admin-payments");
                     setProfileDropdownOpen(false);
                   }}
-                  className="w-full px-3 py-2 text-left text-xs text-slate-300 hover:bg-slate-800 rounded-lg transition flex items-center gap-2 cursor-pointer"
+                  className="w-full px-3 py-2 text-left text-xs text-purple-300 hover:bg-purple-950/30 rounded-lg transition flex items-center gap-2 cursor-pointer"
                 >
-                  <CreditCard className="w-4 h-4 text-purple-400" />
-                  Payments Dashboard
+                  <ShieldCheck className="w-4 h-4 text-purple-400" />
+                  Admin Panel
                 </button>
 
                 <button
@@ -285,6 +288,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
 
         {/* Mobile Hamburger Button */}
@@ -367,9 +371,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onNavigate("admin-payments");
                 setMobileMenuOpen(false);
               }}
-              className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-200 hover:bg-slate-800 rounded-xl flex items-center gap-2"
+              className="w-full px-3 py-2.5 text-left text-sm font-medium text-purple-300 hover:bg-purple-950/40 rounded-xl flex items-center gap-2"
             >
-              <CreditCard className="w-4 h-4 text-purple-400" /> Admin Payments Panel
+              <ShieldCheck className="w-4 h-4 text-purple-400" /> Admin Control Panel
             </button>
           </div>
 

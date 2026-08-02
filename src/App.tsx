@@ -267,7 +267,12 @@ export default function App() {
           />
         )}
 
-        {currentView === "admin-payments" && <AdminPaymentsView currentUser={currentUser} />}
+        {currentView === "admin-payments" && (
+          <AdminPaymentsView
+            currentUser={currentUser}
+            onBack={() => setCurrentView("dashboard")}
+          />
+        )}
 
         {currentView === "activeTool" && renderActiveTool()}
       </main>

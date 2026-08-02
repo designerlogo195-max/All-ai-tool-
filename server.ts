@@ -20,6 +20,7 @@ import {
   collection,
   getDocs,
   query,
+  where,
   orderBy,
   addDoc,
   increment
@@ -344,6 +345,203 @@ app.post("/api/payments/admin/approve", async (req, res) => {
   }
 });
 
+// Admin Endpoint: Fetch all registered users from Firestore
+app.get("/api/admin/users", async (req, res) => {
+  try {
+    const db = getDb();
+    if (!db) {
+      res.json({ users: [] });
+      return;
+    }
+
+    const colRef = collection(db, "users");
+    const snapshot = await getDocs(colRef);
+
+    const users = snapshot.docs.map((d) => {
+      const data = d.data();
+      const isExpired = Boolean(
+        data.premiumExpiresAt && new Date(data.premiumExpiresAt) <= new Date()
+      );
+      return {
+        uid: d.id,
+        ...data,
+        isExpired,
+      };
+    });
+
+    res.json({ users });
+  } catch (err: any) {
+    console.error("Admin fetch users error:", err);
+    res.status(500).json({ error: err.message || "Failed to fetch users" });
+  }
+});
+
+// Admin Endpoint: Enable Premium for 30 days
+app.post("/api/admin/user/enable-premium", async (req, res) => {
+  try {
+    const { userId, email, days = 30 } = req.body || {};
+    if (!userId && !email) {
+      res.status(400).json({ error: "User ID or Email is required" });
+      return;
+    }
+
+    const db = getDb();
+    if (!db) {
+      res.status(500).json({ error: "Database not connected" });
+      return;
+    }
+
+    let targetUid = userId;
+    if (!targetUid && email) {
+      const usersRef = collection(db, "users");
+      const q = query(usersRef, where("email", "==", email.trim().toLowerCase()));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        targetUid = snap.docs[0].id;
+      }
+    }
+
+    if (!targetUid) {
+      res.status(404).json({ error: "User not found with provided email or ID" });
+      return;
+    }
+
+    const purchaseDate = new Date().toISOString();
+    const expiryDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
+    const userRef = doc(db, "users", targetUid);
+    await setDoc(
+      userRef,
+      {
+        plan: "premium",
+        premiumActivatedAt: purchaseDate,
+        premiumExpiresAt: expiryDate,
+      },
+      { merge: true }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Premium enabled for ${days} days until ${new Date(expiryDate).toLocaleDateString()}`,
+      expiryDate,
+    });
+  } catch (err: any) {
+    console.error("Enable premium error:", err);
+    res.status(500).json({ error: err.message || "Failed to enable premium" });
+  }
+});
+
+// Admin Endpoint: Extend Premium (+30 days)
+app.post("/api/admin/user/extend-premium", async (req, res) => {
+  try {
+    const { userId, days = 30 } = req.body || {};
+    if (!userId) {
+      res.status(400).json({ error: "User ID is required" });
+      return;
+    }
+
+    const db = getDb();
+    if (!db) {
+      res.status(500).json({ error: "Database not connected" });
+      return;
+    }
+
+    const userRef = doc(db, "users", userId);
+    const userSnap = await getDoc(userRef);
+
+    let currentExpiry = Date.now();
+    if (userSnap.exists()) {
+      const d = userSnap.data();
+      if (d.premiumExpiresAt && new Date(d.premiumExpiresAt) > new Date()) {
+        currentExpiry = new Date(d.premiumExpiresAt).getTime();
+      }
+    }
+
+    const newExpiryDate = new Date(currentExpiry + days * 24 * 60 * 60 * 1000).toISOString();
+
+    await setDoc(
+      userRef,
+      {
+        plan: "premium",
+        premiumExpiresAt: newExpiryDate,
+      },
+      { merge: true }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Premium extended by ${days} days until ${new Date(newExpiryDate).toLocaleDateString()}`,
+      expiryDate: newExpiryDate,
+    });
+  } catch (err: any) {
+    console.error("Extend premium error:", err);
+    res.status(500).json({ error: err.message || "Failed to extend premium" });
+  }
+});
+
+// Admin Endpoint: Remove Premium (revert to Free)
+app.post("/api/admin/user/remove-premium", async (req, res) => {
+  try {
+    const { userId } = req.body || {};
+    if (!userId) {
+      res.status(400).json({ error: "User ID is required" });
+      return;
+    }
+
+    const db = getDb();
+    if (!db) {
+      res.status(500).json({ error: "Database not connected" });
+      return;
+    }
+
+    const userRef = doc(db, "users", userId);
+    await setDoc(
+      userRef,
+      {
+        plan: "free",
+        premiumExpiresAt: null,
+      },
+      { merge: true }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Premium status removed. User reverted to Free plan.",
+    });
+  } catch (err: any) {
+    console.error("Remove premium error:", err);
+    res.status(500).json({ error: err.message || "Failed to remove premium" });
+  }
+});
+
+// Admin Endpoint: Delete User Record / Expired Premium Record
+app.post("/api/admin/user/delete-record", async (req, res) => {
+  try {
+    const { userId } = req.body || {};
+    if (!userId) {
+      res.status(400).json({ error: "User ID is required" });
+      return;
+    }
+
+    const db = getDb();
+    if (!db) {
+      res.status(500).json({ error: "Database not connected" });
+      return;
+    }
+
+    const userRef = doc(db, "users", userId);
+    await deleteDoc(userRef).catch(() => {});
+
+    res.status(200).json({
+      success: true,
+      message: "User record deleted successfully.",
+    });
+  } catch (err: any) {
+    console.error("Delete user record error:", err);
+    res.status(500).json({ error: err.message || "Failed to delete user record" });
+  }
+});
+
 // Admin Endpoint: Reject Payment
 app.post("/api/payments/admin/reject", async (req, res) => {
   try {
@@ -645,178 +843,6 @@ app.all("/api/payments/verify", async (req, res) => {
       return;
     }
     res.status(500).send("Payment verification processing failed: " + err.message);
-  }
-});
-
-// Admin Endpoint: Fetch all registered users
-app.get("/api/admin/users", async (req, res) => {
-  try {
-    const db = getDb();
-    if (!db) {
-      res.json({ users: [] });
-      return;
-    }
-
-    const colRef = collection(db, "users");
-    const snapshot = await getDocs(colRef);
-
-    const users = snapshot.docs.map((d) => {
-      const data = d.data();
-      const isExpired = Boolean(
-        data.premiumExpiresAt && new Date(data.premiumExpiresAt) <= new Date()
-      );
-      return {
-        uid: d.id,
-        ...data,
-        isExpired,
-      };
-    });
-
-    res.json({ users });
-  } catch (err: any) {
-    console.error("Admin fetch users error:", err);
-    res.status(500).json({ error: err.message || "Failed to fetch users" });
-  }
-});
-
-// Admin Endpoint: Enable Premium for 30 days
-app.post("/api/admin/user/enable-premium", async (req, res) => {
-  try {
-    const { userId, email, days = 30 } = req.body || {};
-    if (!userId && !email) {
-      res.status(400).json({ error: "User ID or Email is required" });
-      return;
-    }
-
-    const db = getDb();
-    if (!db) {
-      res.status(500).json({ error: "Database not connected" });
-      return;
-    }
-
-    let targetUid = userId;
-    let userSnap;
-
-    if (!targetUid && email) {
-      const usersRef = collection(db, "users");
-      const q = query(usersRef, where("email", "==", email.trim().toLowerCase()));
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        targetUid = snap.docs[0].id;
-        userSnap = snap.docs[0];
-      }
-    }
-
-    if (!targetUid) {
-      res.status(404).json({ error: "User not found with provided email or ID" });
-      return;
-    }
-
-    const purchaseDate = new Date().toISOString();
-    const expiryDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-
-    const userRef = doc(db, "users", targetUid);
-    await setDoc(
-      userRef,
-      {
-        plan: "premium",
-        premiumActivatedAt: purchaseDate,
-        premiumExpiresAt: expiryDate,
-      },
-      { merge: true }
-    );
-
-    res.status(200).json({
-      success: true,
-      message: `Premium enabled for ${days} days until ${new Date(expiryDate).toLocaleDateString()}`,
-      expiryDate,
-    });
-  } catch (err: any) {
-    console.error("Enable premium error:", err);
-    res.status(500).json({ error: err.message || "Failed to enable premium" });
-  }
-});
-
-// Admin Endpoint: Extend Premium (+30 days)
-app.post("/api/admin/user/extend-premium", async (req, res) => {
-  try {
-    const { userId, days = 30 } = req.body || {};
-    if (!userId) {
-      res.status(400).json({ error: "User ID is required" });
-      return;
-    }
-
-    const db = getDb();
-    if (!db) {
-      res.status(500).json({ error: "Database not connected" });
-      return;
-    }
-
-    const userRef = doc(db, "users", userId);
-    const userSnap = await getDoc(userRef);
-
-    let currentExpiry = Date.now();
-    if (userSnap.exists()) {
-      const d = userSnap.data();
-      if (d.premiumExpiresAt && new Date(d.premiumExpiresAt) > new Date()) {
-        currentExpiry = new Date(d.premiumExpiresAt).getTime();
-      }
-    }
-
-    const newExpiryDate = new Date(currentExpiry + days * 24 * 60 * 60 * 1000).toISOString();
-
-    await setDoc(
-      userRef,
-      {
-        plan: "premium",
-        premiumExpiresAt: newExpiryDate,
-      },
-      { merge: true }
-    );
-
-    res.status(200).json({
-      success: true,
-      message: `Premium extended by ${days} days until ${new Date(newExpiryDate).toLocaleDateString()}`,
-      expiryDate: newExpiryDate,
-    });
-  } catch (err: any) {
-    console.error("Extend premium error:", err);
-    res.status(500).json({ error: err.message || "Failed to extend premium" });
-  }
-});
-
-// Admin Endpoint: Remove Premium (revert to Free)
-app.post("/api/admin/user/remove-premium", async (req, res) => {
-  try {
-    const { userId } = req.body || {};
-    if (!userId) {
-      res.status(400).json({ error: "User ID is required" });
-      return;
-    }
-
-    const db = getDb();
-    if (!db) {
-      res.status(500).json({ error: "Database not connected" });
-      return;
-    }
-
-    const userRef = doc(db, "users", userId);
-    await setDoc(
-      userRef,
-      {
-        plan: "free",
-        premiumExpiresAt: null,
-      },
-      { merge: true }
-    );
-
-    res.status(200).json({
-      success: true,
-      message: "Premium status removed. User reverted to Free plan.",
-    });
-  } catch (err: any) {
-    console.error("Remove premium error:", err);
-    res.status(500).json({ error: err.message || "Failed to remove premium" });
   }
 });
 
