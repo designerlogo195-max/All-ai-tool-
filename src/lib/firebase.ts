@@ -1,7 +1,10 @@
-import { initializeApp, getApps, getApp } from "firebase/app";
+import { initializeApp, getApps, getApp, setLogLevel } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import firebaseConfigJson from "../../firebase-applet-config.json";
+
+// Suppress harmless offline connection warnings
+setLogLevel("error");
 
 const firebaseConfig = {
   apiKey: firebaseConfigJson.apiKey,

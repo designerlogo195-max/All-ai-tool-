@@ -39,6 +39,17 @@ export default function App() {
   const [activeCategory, setActiveCategory] = useState<ToolCategory>("all");
   const [selectedToolId, setSelectedToolId] = useState<string | null>(null);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [paymentSuccessToast, setPaymentSuccessToast] = useState(false);
+
+  // Handle URL payment success query param
+  useEffect(() => {
+    if (window.location.search.includes("payment=success")) {
+      setPaymentSuccessToast(true);
+      window.history.replaceState({}, document.title, window.location.pathname);
+      const timer = setTimeout(() => setPaymentSuccessToast(false), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, []);
 
   // Listen to Global Error Events to catch FREE_LIMIT_REACHED and show Upgrade Modal
   useEffect(() => {
@@ -59,6 +70,17 @@ export default function App() {
 
     const authUnsub = onAuthStateChanged(auth, async (user: FirebaseUser | null) => {
       if (user) {
+        // Fallback user state immediately set if network is slow
+        setCurrentUser((prev) => prev || {
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName || user.email?.split("@")[0] || "Subscriber",
+          photoURL: user.photoURL,
+          emailVerified: user.emailVerified,
+          plan: "free",
+          generationCount: 0,
+        });
+
         const docRef = doc(db, "users", user.uid);
         docUnsub = onSnapshot(docRef, (docSnap) => {
           let plan = "free";
@@ -106,6 +128,11 @@ export default function App() {
           });
           setAuthLoading(false);
         });
+
+        // Safety fallback timer if Firestore takes > 1 font load interval
+        setTimeout(() => {
+          setAuthLoading(false);
+        }, 1200);
       } else {
         if (docUnsub) docUnsub();
         setCurrentUser(null);
@@ -201,6 +228,12 @@ export default function App() {
         onOpenUpgradeModal={() => setUpgradeModalOpen(true)}
       />
 
+      {paymentSuccessToast && (
+        <div className="bg-emerald-500/10 border-b border-emerald-500/20 text-emerald-400 py-3 px-4 text-center text-xs font-semibold flex items-center justify-center gap-2">
+          <span>⭐ Payment Verified! Premium subscription activated for 30 days.</span>
+        </div>
+      )}
+
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16">
         {currentView === "activeTool" && (
           <button
@@ -234,7 +267,7 @@ export default function App() {
           />
         )}
 
-        {currentView === "admin-payments" && <AdminPaymentsView />}
+        {currentView === "admin-payments" && <AdminPaymentsView currentUser={currentUser} />}
 
         {currentView === "activeTool" && renderActiveTool()}
       </main>
