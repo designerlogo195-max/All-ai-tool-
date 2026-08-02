@@ -1,0 +1,42 @@
+{
+  "entities": {
+    "users": {
+      "title": "User Profile",
+      "description": "User profile data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "plan": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "users/activities": {
+      "title": "User Activity",
+      "description": "Log of recent user activities",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "tool": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "details": { "type": "string" }
+      },
+      "required": ["action", "timestamp"]
+    },
+    "users/saved_documents": {
+      "title": "Saved Document",
+      "description": "User saved generated tools output",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "toolId": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["title", "toolId", "content"]
+    }
+  }
+}
