@@ -6,6 +6,24 @@ export interface UserProfile {
   emailVerified: boolean;
   createdAt?: string;
   plan?: string;
+  generationCount?: number;
+  premiumActivatedAt?: string;
+  premiumExpiresAt?: string;
+}
+
+export interface PaymentRecord {
+  id?: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  paymentId: string;
+  transactionId: string;
+  amount: number;
+  currency: string;
+  paymentMethod: "JazzCash" | "Easypaisa" | "Stripe" | "PayPal" | string;
+  status: "completed" | "pending" | "failed";
+  purchaseDate: string;
+  expiryDate: string;
 }
 
 export interface UserActivity {

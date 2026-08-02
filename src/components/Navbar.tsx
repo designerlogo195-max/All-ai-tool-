@@ -13,10 +13,10 @@ import {
   ShieldAlert,
   ChevronDown,
   Layers,
-  FileText,
-  Briefcase,
-  Search,
+  Crown,
+  CreditCard,
   CheckCircle,
+  Zap,
 } from "lucide-react";
 
 interface NavbarProps {
@@ -25,6 +25,7 @@ interface NavbarProps {
   onNavigate: (view: string) => void;
   activeCategory: ToolCategory;
   onSelectCategory: (cat: ToolCategory) => void;
+  onOpenUpgradeModal: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -33,6 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onNavigate,
   activeCategory,
   onSelectCategory,
+  onOpenUpgradeModal,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -54,6 +56,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
+  const isPremium = user.plan === "premium" || user.plan === "Premium Plan";
+  const genCount = user.generationCount || 0;
+
   return (
     <header className="sticky top-0 z-50 bg-[#09090b]/95 backdrop-blur-md border-b border-slate-800 text-slate-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -71,7 +76,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Desktop Category Navigation */}
-        <nav className="hidden md:flex items-center gap-1 bg-[#0c0c0e] p-1 rounded-xl border border-slate-800">
+        <nav className="hidden lg:flex items-center gap-1 bg-[#0c0c0e] p-1 rounded-xl border border-slate-800">
           <button
             onClick={() => {
               onNavigate("tools");
@@ -122,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : "text-slate-400 hover:text-white"
             }`}
           >
-            Design & Canvas
+            Design
           </button>
           <button
             onClick={() => {
@@ -135,21 +140,59 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : "text-slate-400 hover:text-white"
             }`}
           >
-            SEO & Marketing
+            SEO
           </button>
         </nav>
 
         {/* User Profile Controls & Actions */}
         <div className="hidden md:flex items-center gap-3">
+          {/* Generation Limit / Premium Badge Status */}
+          {isPremium ? (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-bold">
+              <Crown className="w-3.5 h-3.5" /> ⭐ PREMIUM
+            </div>
+          ) : (
+            <div
+              onClick={onOpenUpgradeModal}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-medium text-slate-300 hover:border-blue-500/50 cursor-pointer transition"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-400" />
+              <span>Free: <strong className="text-white">{genCount}/2</strong> used</span>
+            </div>
+          )}
+
+          {/* Upgrade Button */}
+          {!isPremium && (
+            <button
+              onClick={onOpenUpgradeModal}
+              className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-md shadow-blue-600/20 transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-300" /> Upgrade Now
+            </button>
+          )}
+
+          {/* Admin Dashboard Access */}
+          <button
+            onClick={() => onNavigate("admin-payments")}
+            className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition flex items-center gap-1.5 cursor-pointer ${
+              currentView === "admin-payments"
+                ? "bg-purple-600/10 text-purple-400 border-purple-500/30"
+                : "bg-[#0c0c0e] text-slate-400 border-slate-800 hover:text-slate-200"
+            }`}
+            title="Admin Payments Dashboard"
+          >
+            <CreditCard className="w-3.5 h-3.5" /> Payments
+          </button>
+
           <button
             onClick={() => onNavigate("dashboard")}
-            className={`px-3.5 py-2 text-xs font-medium rounded-xl border transition flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition flex items-center gap-1.5 cursor-pointer ${
               currentView === "dashboard"
                 ? "bg-blue-600/10 text-blue-400 border-blue-500/30"
                 : "bg-[#0c0c0e] text-slate-300 border-slate-800 hover:bg-slate-800"
             }`}
           >
-            <LayoutDashboard className="w-4 h-4 text-blue-400" />
+            <LayoutDashboard className="w-3.5 h-3.5 text-blue-400" />
             Dashboard
           </button>
 
@@ -170,10 +213,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="w-8 h-8 rounded-lg object-cover border border-slate-700 bg-slate-800"
               />
               <div className="text-left">
-                <span className="text-xs font-semibold text-white block max-w-[120px] truncate leading-tight">
+                <span className="text-xs font-semibold text-white block max-w-[110px] truncate leading-tight">
                   {user.displayName || "Subscriber"}
                 </span>
-                <span className="text-[10px] text-slate-400 block max-w-[120px] truncate">
+                <span className="text-[10px] text-slate-400 block max-w-[110px] truncate">
                   {user.email}
                 </span>
               </div>
@@ -186,8 +229,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <p className="text-xs font-bold text-white truncate">{user.displayName}</p>
                   <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
                   <div className="mt-2 flex items-center justify-between pt-2 border-t border-slate-800">
-                    <span className="text-[10px] font-semibold text-blue-400 bg-blue-950/80 px-2 py-0.5 rounded-md border border-blue-900/60">
-                      {user.plan || "Free Plan"}
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                      isPremium
+                        ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                        : "bg-blue-950/80 text-blue-400 border-blue-900/60"
+                    }`}>
+                      {isPremium ? "⭐ Premium Plan" : "Free Plan (2 Limit)"}
                     </span>
                     {user.emailVerified ? (
                       <span className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
@@ -202,22 +249,30 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
                   </div>
-                  {verificationSent && (
-                    <p className="text-[10px] text-emerald-400 mt-1 flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3" /> Verification email sent!
-                    </p>
-                  )}
                 </div>
+
+                {!isPremium && (
+                  <button
+                    onClick={() => {
+                      onOpenUpgradeModal();
+                      setProfileDropdownOpen(false);
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold text-amber-400 hover:bg-amber-500/10 rounded-lg transition flex items-center gap-2 cursor-pointer"
+                  >
+                    <Crown className="w-4 h-4 text-amber-400" />
+                    Upgrade to Premium
+                  </button>
+                )}
 
                 <button
                   onClick={() => {
-                    onNavigate("dashboard");
+                    onNavigate("admin-payments");
                     setProfileDropdownOpen(false);
                   }}
                   className="w-full px-3 py-2 text-left text-xs text-slate-300 hover:bg-slate-800 rounded-lg transition flex items-center gap-2 cursor-pointer"
                 >
-                  <LayoutDashboard className="w-4 h-4 text-blue-400" />
-                  My Dashboard
+                  <CreditCard className="w-4 h-4 text-purple-400" />
+                  Payments Dashboard
                 </button>
 
                 <button
@@ -233,7 +288,15 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Mobile Hamburger Button */}
-        <div className="md:hidden flex items-center">
+        <div className="md:hidden flex items-center gap-2">
+          {!isPremium && (
+            <button
+              onClick={onOpenUpgradeModal}
+              className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-blue-600 text-white cursor-pointer"
+            >
+              Upgrade
+            </button>
+          )}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="p-2 text-slate-400 hover:text-white rounded-xl bg-slate-800/60 border border-slate-800 cursor-pointer"
@@ -260,11 +323,23 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-white truncate">{user.displayName || "Subscriber"}</p>
               <p className="text-xs text-slate-400 truncate">{user.email}</p>
-              <span className="inline-block text-[10px] font-semibold text-indigo-400 mt-0.5">
-                {user.plan || "Free Plan"}
+              <span className="inline-block text-[10px] font-semibold text-amber-400 mt-0.5">
+                {isPremium ? "⭐ Premium Member" : `Free Plan (${genCount}/2 used)`}
               </span>
             </div>
           </div>
+
+          {!isPremium && (
+            <button
+              onClick={() => {
+                onOpenUpgradeModal();
+                setMobileMenuOpen(false);
+              }}
+              className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20"
+            >
+              <Crown className="w-4 h-4 text-amber-300" /> Upgrade to Premium (PKR 2,000/mo)
+            </button>
+          )}
 
           <div className="space-y-1">
             <p className="text-[11px] font-bold uppercase text-slate-500 px-2 tracking-wider">Navigation</p>
@@ -275,7 +350,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-200 hover:bg-slate-800 rounded-xl flex items-center gap-2"
             >
-              <LayoutDashboard className="w-4 h-4 text-indigo-400" /> Dashboard
+              <LayoutDashboard className="w-4 h-4 text-blue-400" /> Dashboard
             </button>
             <button
               onClick={() => {
@@ -285,7 +360,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-200 hover:bg-slate-800 rounded-xl flex items-center gap-2"
             >
-              <Layers className="w-4 h-4 text-indigo-400" /> Browse All 15 Tools
+              <Layers className="w-4 h-4 text-blue-400" /> Browse All Tools
+            </button>
+            <button
+              onClick={() => {
+                onNavigate("admin-payments");
+                setMobileMenuOpen(false);
+              }}
+              className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-200 hover:bg-slate-800 rounded-xl flex items-center gap-2"
+            >
+              <CreditCard className="w-4 h-4 text-purple-400" /> Admin Payments Panel
             </button>
           </div>
 

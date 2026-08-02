@@ -10,9 +10,31 @@
         "displayName": { "type": "string" },
         "photoURL": { "type": "string" },
         "createdAt": { "type": "string" },
-        "plan": { "type": "string" }
+        "plan": { "type": "string" },
+        "generationCount": { "type": "integer" },
+        "premiumActivatedAt": { "type": "string" },
+        "premiumExpiresAt": { "type": "string" }
       },
       "required": ["uid", "email"]
+    },
+    "payments": {
+      "title": "Payment Transaction",
+      "description": "Subscription payments history",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "currency": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "status": { "type": "string" },
+        "purchaseDate": { "type": "string" },
+        "expiryDate": { "type": "string" }
+      },
+      "required": ["userId", "transactionId", "amount", "status"]
     },
     "users/activities": {
       "title": "User Activity",

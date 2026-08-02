@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { onAuthStateChanged, User as FirebaseUser } from "firebase/auth";
 import { auth, db } from "./lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { UserProfile, ToolCategory } from "./types";
 
 import { AuthView } from "./components/AuthView";
 import { Navbar } from "./components/Navbar";
 import { Dashboard } from "./components/Dashboard";
 import { ToolCatalog } from "./components/ToolCatalog";
+import { UpgradeModal } from "./components/UpgradeModal";
+import { AdminPaymentsView } from "./components/AdminPaymentsView";
 
 // 15 Tool Imports
 import { ResumeGenerator } from "./components/tools/ResumeGenerator";
@@ -32,48 +34,96 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // Navigation State
+  // Navigation & Upgrade Modal State
   const [currentView, setCurrentView] = useState<string>("dashboard");
   const [activeCategory, setActiveCategory] = useState<ToolCategory>("all");
   const [selectedToolId, setSelectedToolId] = useState<string | null>(null);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
 
+  // Listen to Global Error Events to catch FREE_LIMIT_REACHED and show Upgrade Modal
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user: FirebaseUser | null) => {
-      if (user) {
-        // Fetch user document from Firestore if available
-        let plan = "Free Plan";
-        try {
-          const docRef = doc(db, "users", user.uid);
-          const docSnap = await getDoc(docRef);
-          if (docSnap.exists()) {
-            plan = docSnap.data().plan || "Free Plan";
-          }
-        } catch (err) {
-          console.warn("User doc fetch warning:", err);
-        }
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const err = event.reason;
+      if (err && (err.code === "FREE_LIMIT_REACHED" || String(err.message).includes("FREE_LIMIT_REACHED"))) {
+        setUpgradeModalOpen(true);
+      }
+    };
 
-        setCurrentUser({
-          uid: user.uid,
-          email: user.email,
-          displayName: user.displayName || user.email?.split("@")[0] || "User",
-          photoURL: user.photoURL,
-          emailVerified: user.emailVerified,
-          plan: plan,
+    window.addEventListener("unhandledrejection", handleUnhandledRejection);
+    return () => window.removeEventListener("unhandledrejection", handleUnhandledRejection);
+  }, []);
+
+  // Fetch / Sync User Profile from Firestore Real-time
+  useEffect(() => {
+    let docUnsub: (() => void) | null = null;
+
+    const authUnsub = onAuthStateChanged(auth, async (user: FirebaseUser | null) => {
+      if (user) {
+        const docRef = doc(db, "users", user.uid);
+        docUnsub = onSnapshot(docRef, (docSnap) => {
+          let plan = "free";
+          let generationCount = 0;
+          let premiumActivatedAt: string | undefined = undefined;
+          let premiumExpiresAt: string | undefined = undefined;
+
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            plan = data.plan || "free";
+            generationCount = data.generationCount || 0;
+            premiumActivatedAt = data.premiumActivatedAt;
+            premiumExpiresAt = data.premiumExpiresAt;
+
+            // Auto-check 30-day Premium Expiry on client
+            if ((plan === "premium" || plan === "Premium Plan") && premiumExpiresAt) {
+              if (new Date() > new Date(premiumExpiresAt)) {
+                plan = "free";
+              }
+            }
+          }
+
+          setCurrentUser({
+            uid: user.uid,
+            email: user.email,
+            displayName: user.displayName || user.email?.split("@")[0] || "Subscriber",
+            photoURL: user.photoURL,
+            emailVerified: user.emailVerified,
+            plan: plan,
+            generationCount: generationCount,
+            premiumActivatedAt: premiumActivatedAt,
+            premiumExpiresAt: premiumExpiresAt,
+          });
+          setAuthLoading(false);
+        }, (err) => {
+          console.warn("User doc snapshot error:", err);
+          setCurrentUser({
+            uid: user.uid,
+            email: user.email,
+            displayName: user.displayName || user.email?.split("@")[0] || "Subscriber",
+            photoURL: user.photoURL,
+            emailVerified: user.emailVerified,
+            plan: "free",
+            generationCount: 0,
+          });
+          setAuthLoading(false);
         });
       } else {
+        if (docUnsub) docUnsub();
         setCurrentUser(null);
+        setAuthLoading(false);
       }
-      setAuthLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      authUnsub();
+      if (docUnsub) docUnsub();
+    };
   }, []);
 
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+          <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
           <p className="text-xs font-mono">Loading authentication session...</p>
         </div>
       </div>
@@ -86,6 +136,12 @@ export default function App() {
   }
 
   const handleSelectTool = (toolId: string) => {
+    // Check if free user reached generation limit (2 uses)
+    const isPremium = currentUser.plan === "premium" || currentUser.plan === "Premium Plan";
+    if (!isPremium && (currentUser.generationCount || 0) >= 2) {
+      setUpgradeModalOpen(true);
+      return;
+    }
     setSelectedToolId(toolId);
     setCurrentView("activeTool");
   };
@@ -142,6 +198,7 @@ export default function App() {
           setCurrentView("tools");
           setSelectedToolId(null);
         }}
+        onOpenUpgradeModal={() => setUpgradeModalOpen(true)}
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16">
@@ -165,6 +222,7 @@ export default function App() {
               setCurrentView("tools");
               setSelectedToolId(null);
             }}
+            onOpenUpgradeModal={() => setUpgradeModalOpen(true)}
           />
         )}
 
@@ -176,8 +234,19 @@ export default function App() {
           />
         )}
 
+        {currentView === "admin-payments" && <AdminPaymentsView />}
+
         {currentView === "activeTool" && renderActiveTool()}
       </main>
+
+      {/* Freemium Upgrade Dialog */}
+      <UpgradeModal
+        isOpen={upgradeModalOpen}
+        onClose={() => setUpgradeModalOpen(false)}
+        userId={currentUser.uid}
+        userEmail={currentUser.email || undefined}
+        userName={currentUser.displayName || undefined}
+      />
     </div>
   );
 }

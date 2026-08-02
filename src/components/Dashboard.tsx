@@ -16,18 +16,24 @@ import {
   FileText,
   Calendar,
   Layers,
+  Crown,
+  Zap,
+  CreditCard,
+  Lock,
 } from "lucide-react";
 
 interface DashboardProps {
   user: UserProfile;
   onSelectTool: (toolId: string) => void;
   onNavigateToTools: () => void;
+  onOpenUpgradeModal: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
   user,
   onSelectTool,
   onNavigateToTools,
+  onOpenUpgradeModal,
 }) => {
   const [activities, setActivities] = useState<UserActivity[]>([]);
   const [savedDocs, setSavedDocs] = useState<SavedDocument[]>([]);
@@ -36,6 +42,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const [selectedDoc, setSelectedDoc] = useState<SavedDocument | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const isPremium = user.plan === "premium" || user.plan === "Premium Plan";
+  const genCount = user.generationCount || 0;
 
   useEffect(() => {
     if (user.uid) {
@@ -97,8 +106,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold tracking-tight">{user.displayName || "Subscriber"}</h1>
-                <span className="px-2.5 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-md text-xs font-medium">
-                  {user.plan || "Free Plan"}
+                <span className={`px-2.5 py-0.5 rounded-md text-xs font-bold border ${
+                  isPremium
+                    ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                    : "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                }`}>
+                  {isPremium ? "⭐ Premium Member" : "Free Plan"}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
@@ -107,22 +120,116 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div className="mt-2 flex items-center gap-2">
                 {user.emailVerified ? (
                   <span className="text-[11px] text-emerald-400 bg-emerald-950/60 border border-emerald-900/80 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium">
-                    <ShieldCheck className="w-3 h-3" /> Email Verified
+                    <ShieldCheck className="w-3 h-3" /> Verified Account
                   </span>
                 ) : (
                   <span className="text-[11px] text-amber-400 bg-amber-950/60 border border-amber-900/80 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium">
-                    <ShieldAlert className="w-3 h-3" /> Email Unverified
+                    <ShieldAlert className="w-3 h-3" /> Unverified Email
                   </span>
                 )}
               </div>
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-3">
+            {!isPremium && (
+              <button
+                onClick={onOpenUpgradeModal}
+                className="px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-sm rounded-xl transition shadow-lg shadow-amber-500/20 inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Crown className="w-4 h-4 fill-slate-950" /> Upgrade to Premium
+              </button>
+            )}
+
+            <button
+              onClick={onNavigateToTools}
+              className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-medium text-sm rounded-xl transition shadow-lg shadow-blue-900/20 inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" /> Launch AI Tools <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Subscription & Usage Status Card */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="md:col-span-2 p-6 rounded-2xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+            <div className="flex items-center gap-2">
+              <Zap className="w-5 h-5 text-amber-400" />
+              <h2 className="text-base font-bold text-white">AI Usage & Free Limit Status</h2>
+            </div>
+            <span className="text-xs text-slate-400">
+              {isPremium ? "Unlimited Access" : `${genCount}/2 Free Used`}
+            </span>
+          </div>
+
+          <div className="mt-4">
+            {isPremium ? (
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs space-y-1">
+                <p className="font-bold text-sm flex items-center gap-1.5">
+                  <Crown className="w-4 h-4 text-amber-400" /> Unlimited Premium Membership Active
+                </p>
+                <p className="text-slate-300">
+                  You have unlimited AI generations, PDF downloads, DOCX exports, and priority processing.
+                </p>
+                {user.premiumExpiresAt && (
+                  <p className="text-[11px] text-amber-400/80 font-mono mt-1">
+                    Valid until: {new Date(user.premiumExpiresAt).toLocaleDateString()}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex justify-between text-xs font-semibold">
+                  <span className="text-slate-300">Free AI Generations Used</span>
+                  <span className={genCount >= 2 ? "text-red-400 font-bold" : "text-blue-400"}>
+                    {genCount} of 2 Used
+                  </span>
+                </div>
+                <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      genCount >= 2 ? "bg-red-500" : "bg-blue-500"
+                    }`}
+                    style={{ width: `${Math.min(100, (genCount / 2) * 100)}%` }}
+                  />
+                </div>
+                {genCount >= 2 ? (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs flex items-center justify-between">
+                    <span>Free generation limit reached. Upgrade to Premium for unlimited access.</span>
+                    <button
+                      onClick={onOpenUpgradeModal}
+                      className="px-3 py-1 bg-red-500 text-white rounded-lg font-bold text-xs shrink-0 hover:bg-red-600 transition"
+                    >
+                      Upgrade (PKR 2,000)
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    You have <strong>{2 - genCount} free generation{2 - genCount === 1 ? "" : "s"}</strong> remaining.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Upgrade Banner Card */}
+        <div className="p-6 rounded-2xl bg-gradient-to-br from-blue-950/40 via-indigo-950/30 to-slate-900 border border-blue-500/30 flex flex-col justify-between">
+          <div>
+            <span className="text-[10px] uppercase font-bold text-blue-400 tracking-wider">UPGRADE TO PREMIUM</span>
+            <h3 className="text-lg font-bold text-white mt-1">PKR 2,000 / month</h3>
+            <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+              Unlock unlimited AI generations, PDF & DOCX exports, and premium templates for 30 days.
+            </p>
+          </div>
+
           <button
-            onClick={onNavigateToTools}
-            className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-medium text-sm rounded-xl transition shadow-lg shadow-blue-900/20 inline-flex items-center gap-2 cursor-pointer"
+            onClick={onOpenUpgradeModal}
+            className="mt-4 w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-600/30 flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
-            <Sparkles className="w-4 h-4" /> Launch AI Tools <ArrowRight className="w-4 h-4" />
+            <Crown className="w-4 h-4 text-amber-300" /> Unlock Unlimited Access
           </button>
         </div>
       </div>

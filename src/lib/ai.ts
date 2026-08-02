@@ -1,26 +1,43 @@
+import { auth } from "./firebase";
+
 interface GenerateAIOptions {
   prompt: string;
   systemInstruction?: string;
   temperature?: number;
   responseMimeType?: string;
+  userId?: string;
 }
 
 export async function generateAIText(options: GenerateAIOptions): Promise<string> {
+  const currentUid = options.userId || auth.currentUser?.uid;
+
   const response = await fetch("/api/ai/generate", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...(currentUid ? { "X-User-Id": currentUid } : {}),
     },
-    body: JSON.stringify(options),
+    body: JSON.stringify({
+      ...options,
+      userId: currentUid,
+    }),
   });
 
   if (!response.ok) {
     let errorMsg = "AI generation request failed.";
+    let code = "";
     try {
       const data = await response.json();
+      if (data.code) code = data.code;
       if (data.error) errorMsg = data.error;
-    } catch {
-      // ignore JSON parse error
+
+      if (code === "FREE_LIMIT_REACHED" || data.error === "FREE_LIMIT_REACHED") {
+        const err = new Error("FREE_LIMIT_REACHED: You have used your 2 free AI generations. Upgrade to Premium for unlimited access.");
+        (err as any).code = "FREE_LIMIT_REACHED";
+        throw err;
+      }
+    } catch (e: any) {
+      if (e.code === "FREE_LIMIT_REACHED") throw e;
     }
     throw new Error(errorMsg);
   }
@@ -43,4 +60,3 @@ export async function generateAIJson<T>(options: Omit<GenerateAIOptions, "respon
     throw new Error("The AI returned invalid format. Please try again.");
   }
 }
-
