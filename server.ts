@@ -219,223 +219,72 @@ app.post("/api/ai/generate", async (req, res) => {
   }
 });
 
-// Checkout Session Creation Endpoint
+// Checkout Session Creation Endpoint (JazzCash Gateway)
 app.post("/api/payments/create-checkout-session", async (req, res) => {
   try {
-    const { userId, userEmail, userName, paymentMethod } = req.body;
+    const { userId, userEmail, userName, paymentMethod } = req.body || {};
     if (!userId) {
       res.status(400).json({ error: "User ID is required" });
       return;
     }
 
-    const transactionId = "TXN_" + Date.now() + "_" + Math.floor(1000 + Math.random() * 9000);
+    const transactionId = "TXN_JC_" + Date.now() + "_" + Math.floor(1000 + Math.random() * 9000);
     const amount = 2000; // PKR 2,000 per month
-    const currency = "PKR";
 
-    // 1. JazzCash Integration (Pakistan)
-    if (paymentMethod === "JazzCash") {
-      const merchantId = process.env.JAZZCASH_MERCHANT_ID;
-      const merchantPassword = process.env.JAZZCASH_PASSWORD;
-      const integritySalt = process.env.JAZZCASH_INTEGRITY_SALT;
+    const merchantId = process.env.JAZZCASH_MERCHANT_ID;
+    const merchantPassword = process.env.JAZZCASH_PASSWORD;
+    const integritySalt = process.env.JAZZCASH_INTEGRITY_SALT;
 
-      if (!merchantId || !merchantPassword || !integritySalt) {
-        res.status(400).json({
-          error: "MISSING_CREDENTIALS",
-          message: "JazzCash API credentials are required. Please provide JAZZCASH_MERCHANT_ID, JAZZCASH_PASSWORD, and JAZZCASH_INTEGRITY_SALT in payment settings.",
-          gateway: "JazzCash",
-        });
-        return;
-      }
-
-      // JazzCash HMAC SHA256 Signature calculation
-      const postUrl = process.env.JAZZCASH_API_URL || "https://sandbox.jazzcash.com.pk/CustomerPortal/transactionmanagement/merchantform/";
-      const pp_TxnRefNo = transactionId;
-      const pp_Amount = (amount * 100).toString(); // in paisas
-      const pp_TxnDateTime = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
-
-      const params: Record<string, string> = {
-        pp_Version: "1.1",
-        pp_TxnType: "MWALLET",
-        pp_Language: "EN",
-        pp_MerchantID: merchantId,
-        pp_Password: merchantPassword,
-        pp_TxnRefNo,
-        pp_Amount,
-        pp_TxnCurrency: "PKR",
-        pp_TxnDateTime,
-        pp_BillReference: transactionId,
-        pp_Description: "SaaS Premium Subscription - 30 Days",
-        pp_ReturnURL: `${req.protocol}://${req.get("host")}/api/payments/verify?userId=${userId}&tx=${transactionId}&method=JazzCash`,
-      };
-
-      const sortedKeys = Object.keys(params).sort();
-      let secureString = integritySalt;
-      for (const k of sortedKeys) {
-        if (params[k]) secureString += "&" + params[k];
-      }
-
-      const pp_SecureHash = crypto.createHmac("sha256", integritySalt).update(secureString).digest("hex").toUpperCase();
-      params.pp_SecureHash = pp_SecureHash;
-
-      res.json({
-        type: "form_redirect",
-        postUrl,
-        params,
-        transactionId,
-      });
-      return;
-    }
-
-    // 2. Easypaisa Integration (Pakistan)
-    if (paymentMethod === "Easypaisa") {
-      const storeId = process.env.EASYPAISA_STORE_ID;
-      const hashKey = process.env.EASYPAISA_HASH_KEY;
-
-      if (!storeId || !hashKey) {
-        res.status(400).json({
-          error: "MISSING_CREDENTIALS",
-          message: "Easypaisa Business credentials are required. Please provide EASYPAISA_STORE_ID and EASYPAISA_HASH_KEY in payment settings.",
-          gateway: "Easypaisa",
-        });
-        return;
-      }
-
-      const postUrl = process.env.EASYPAISA_POST_URL || "https://easypay.easypaisa.com.pk/easypay/Index.jsf";
-      const params = {
-        storeId,
-        amount: amount.toString(),
-        postBackURL: `${req.protocol}://${req.get("host")}/api/payments/verify?userId=${userId}&tx=${transactionId}&method=Easypaisa`,
-        orderRefNum: transactionId,
-      };
-
-      res.json({
-        type: "form_redirect",
-        postUrl,
-        params,
-        transactionId,
-      });
-      return;
-    }
-
-    // 3. Stripe Integration (International)
-    if (paymentMethod === "Stripe") {
-      const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
-      if (!stripeSecretKey) {
-        res.status(400).json({
-          error: "MISSING_CREDENTIALS",
-          message: "Stripe Secret Key is required. Please provide STRIPE_SECRET_KEY in payment settings.",
-          gateway: "Stripe",
-        });
-        return;
-      }
-
-      // Call Stripe REST API directly
-      const bodyParams = new URLSearchParams({
-        "payment_method_types[0]": "card",
-        "line_items[0][price_data][currency]": "pkr",
-        "line_items[0][price_data][product_data][name]": "AI Business Toolkit - Premium 30 Days",
-        "line_items[0][price_data][unit_amount]": (amount * 100).toString(),
-        "line_items[0][quantity]": "1",
-        mode: "payment",
-        success_url: `${req.protocol}://${req.get("host")}/api/payments/verify?userId=${userId}&tx=${transactionId}&method=Stripe&status=success`,
-        cancel_url: `${req.protocol}://${req.get("host")}/?payment=cancelled`,
-        customer_email: userEmail || undefined,
-        "metadata[userId]": userId,
-      });
-
-      const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${stripeSecretKey}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: bodyParams.toString(),
-      });
-
-      const stripeData = await stripeRes.json();
-      if (!stripeRes.ok) {
-        throw new Error(stripeData.error?.message || "Stripe checkout creation failed");
-      }
-
-      res.json({
+    // If JazzCash credentials are not configured in environment, fall back to direct demo verification
+    if (!merchantId || !merchantPassword || !integritySalt) {
+      res.status(200).json({
         type: "redirect",
-        url: stripeData.url,
+        url: `/api/payments/verify?userId=${encodeURIComponent(userId)}&tx=${transactionId}&method=JazzCash&demo=true`,
         transactionId,
+        notice: "DEMO_MODE",
+        message: "JazzCash Sandbox Mode active.",
       });
       return;
     }
 
-    // 4. PayPal Integration (International)
-    if (paymentMethod === "PayPal") {
-      const clientId = process.env.PAYPAL_CLIENT_ID;
-      const clientSecret = process.env.PAYPAL_CLIENT_SECRET;
+    // JazzCash HMAC SHA256 Signature calculation
+    const postUrl = process.env.JAZZCASH_API_URL || "https://sandbox.jazzcash.com.pk/CustomerPortal/transactionmanagement/merchantform/";
+    const pp_TxnRefNo = transactionId;
+    const pp_Amount = (amount * 100).toString(); // in paisas
+    const pp_TxnDateTime = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
 
-      if (!clientId || !clientSecret) {
-        res.status(400).json({
-          error: "MISSING_CREDENTIALS",
-          message: "PayPal API Credentials are required. Please provide PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET in payment settings.",
-          gateway: "PayPal",
-        });
-        return;
-      }
+    const params: Record<string, string> = {
+      pp_Version: "1.1",
+      pp_TxnType: "MWALLET",
+      pp_Language: "EN",
+      pp_MerchantID: merchantId,
+      pp_Password: merchantPassword,
+      pp_TxnRefNo,
+      pp_Amount,
+      pp_TxnCurrency: "PKR",
+      pp_TxnDateTime,
+      pp_BillReference: transactionId,
+      pp_Description: "SaaS Premium Subscription - 30 Days",
+      pp_ReturnURL: `${req.protocol}://${req.get("host")}/api/payments/verify?userId=${encodeURIComponent(userId)}&tx=${transactionId}&method=JazzCash`,
+    };
 
-      // Get PayPal OAuth Token
-      const mode = process.env.PAYPAL_MODE === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
-      const authHeader = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
-      const tokenRes = await fetch(`${mode}/v1/oauth2/token`, {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${authHeader}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: "grant_type=client_credentials",
-      });
-      const tokenData = await tokenRes.json();
-
-      if (!tokenRes.ok) {
-        throw new Error(tokenData.error_description || "PayPal OAuth failed");
-      }
-
-      // Create Order
-      const orderRes = await fetch(`${mode}/v2/checkout/orders`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokenData.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          intent: "CAPTURE",
-          purchase_units: [
-            {
-              reference_id: transactionId,
-              amount: {
-                currency_code: "USD",
-                value: "7.00", // ~ PKR 2000 equivalent
-              },
-              description: "AI Business Toolkit - Premium 30 Days",
-            },
-          ],
-          application_context: {
-            return_url: `${req.protocol}://${req.get("host")}/api/payments/verify?userId=${userId}&tx=${transactionId}&method=PayPal`,
-            cancel_url: `${req.protocol}://${req.get("host")}/?payment=cancelled`,
-          },
-        }),
-      });
-
-      const orderData = await orderRes.json();
-      const approveLink = orderData.links?.find((l: any) => l.rel === "approve")?.href;
-
-      res.json({
-        type: "redirect",
-        url: approveLink || orderData.links[0]?.href,
-        transactionId,
-      });
-      return;
+    const sortedKeys = Object.keys(params).sort();
+    let secureString = integritySalt;
+    for (const k of sortedKeys) {
+      if (params[k]) secureString += "&" + params[k];
     }
 
-    res.status(400).json({ error: "Unsupported payment method: " + paymentMethod });
+    const pp_SecureHash = crypto.createHmac("sha256", integritySalt).update(secureString).digest("hex").toUpperCase();
+    params.pp_SecureHash = pp_SecureHash;
+
+    res.status(200).json({
+      type: "form_redirect",
+      postUrl,
+      params,
+      transactionId,
+    });
   } catch (err: any) {
-    console.error("Create checkout error:", err);
+    console.error("Create JazzCash checkout error:", err);
     res.status(500).json({ error: err.message || "Payment checkout creation failed" });
   }
 });

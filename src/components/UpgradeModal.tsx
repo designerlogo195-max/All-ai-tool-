@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { X, Check, Sparkles, Shield, Zap, CreditCard, Lock, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { X, Check, Sparkles, Shield, AlertCircle, ArrowRight, Loader2, Lock } from "lucide-react";
 
 interface UpgradeModalProps {
   isOpen: boolean;
@@ -16,9 +16,20 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   userEmail = "",
   userName = "Valued Customer",
 }) => {
-  const [selectedGateway, setSelectedGateway] = useState<"JazzCash" | "Easypaisa" | "Stripe" | "PayPal">("JazzCash");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Prevent background body scrolling when modal is open
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -34,18 +45,23 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
           userId,
           userEmail,
           userName,
-          paymentMethod: selectedGateway,
+          paymentMethod: "JazzCash",
         }),
       });
 
-      const data = await res.json();
+      const text = await res.text();
+      let data: any = {};
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch (parseErr) {
+          console.error("JSON parse error:", parseErr, text);
+          throw new Error("Received invalid server response. Please try again.");
+        }
+      }
 
       if (!res.ok) {
-        if (data.error === "MISSING_CREDENTIALS") {
-          setErrorMessage(data.message || `Please configure your ${selectedGateway} credentials in environment settings.`);
-        } else {
-          setErrorMessage(data.error || "Payment checkout failed. Please try again.");
-        }
+        setErrorMessage(data.message || data.error || "Payment checkout failed. Please try again.");
         setLoading(false);
         return;
       }
@@ -54,7 +70,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
       if (data.type === "redirect" && data.url) {
         window.location.href = data.url;
       } else if (data.type === "form_redirect" && data.postUrl && data.params) {
-        // Create dynamic HTML form and auto-submit to Payment Gateway
+        // Create dynamic HTML form and auto-submit to JazzCash Payment Gateway
         const form = document.createElement("form");
         form.method = "POST";
         form.action = data.postUrl;
@@ -71,7 +87,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
         form.submit();
       } else {
         // Direct Verification fallback
-        window.location.href = `/api/payments/verify?userId=${userId}&tx=${data.transactionId || "TXN_" + Date.now()}&method=${selectedGateway}`;
+        window.location.href = `/api/payments/verify?userId=${encodeURIComponent(userId)}&tx=${data.transactionId || "TXN_JC_" + Date.now()}&method=JazzCash`;
       }
     } catch (err: any) {
       console.error("Upgrade checkout error:", err);
@@ -81,22 +97,23 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden text-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative w-[90%] sm:w-full max-w-[600px] max-h-[90vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-200">
         
         {/* Top Glow Accent Header */}
-        <div className="h-2 bg-gradient-to-r from-blue-600 via-indigo-500 to-purple-600" />
+        <div className="h-2 bg-gradient-to-r from-red-600 via-amber-500 to-yellow-400 shrink-0" />
         
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg transition"
+          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg transition z-10 cursor-pointer"
           aria-label="Close dialog"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="p-6 sm:p-8">
+        {/* Scrollable Content Container */}
+        <div className="p-6 sm:p-8 overflow-y-auto max-h-[calc(90vh-16px)]">
           {/* Header Title & Badge */}
           <div className="flex items-center gap-2 mb-3">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
@@ -153,33 +170,25 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
             </div>
           </div>
 
-          {/* Payment Gateway Selection */}
+          {/* Centered JazzCash Payment Gateway Card */}
           <div className="mt-6">
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-              Select Payment Gateway:
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 text-center">
+              Payment Gateway
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { id: "JazzCash", label: "JazzCash", region: "Pakistan", icon: "🇵🇰" },
-                { id: "Easypaisa", label: "Easypaisa", region: "Pakistan", icon: "🇵🇰" },
-                { id: "Stripe", label: "Stripe", region: "International", icon: "💳" },
-                { id: "PayPal", label: "PayPal", region: "Global", icon: "🌐" },
-              ].map((method) => (
-                <button
-                  key={method.id}
-                  type="button"
-                  onClick={() => setSelectedGateway(method.id as any)}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-medium transition cursor-pointer ${
-                    selectedGateway === method.id
-                      ? "border-blue-500 bg-blue-600/15 text-white shadow-sm shadow-blue-500/20"
-                      : "border-slate-800 bg-slate-950/40 text-slate-400 hover:border-slate-700 hover:text-slate-200"
-                  }`}
-                >
-                  <span className="text-base mb-1">{method.icon}</span>
-                  <span className="font-bold">{method.label}</span>
-                  <span className="text-[10px] text-slate-500">{method.region}</span>
-                </button>
-              ))}
+            <div className="p-4 rounded-xl border border-red-500/30 bg-gradient-to-r from-red-950/30 via-slate-900 to-slate-900 text-slate-200 relative flex flex-col items-center justify-center text-center shadow-lg">
+              <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold flex items-center gap-1">
+                <Check className="w-3 h-3" /> Selected
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-red-600 via-amber-500 to-yellow-400 flex items-center justify-center shadow-md font-black text-white text-base tracking-wider mb-2">
+                JC
+              </div>
+              <div className="flex items-center gap-1.5 font-bold text-white text-base">
+                <span>JazzCash Mobile Wallet</span>
+                <span className="text-sm">🇵🇰</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-1 max-w-xs">
+                Instant activation via JazzCash Mobile Account or Debit Card.
+              </p>
             </div>
           </div>
 
@@ -188,7 +197,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
             <div className="mt-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold block">Payment Gateway Notice</span>
+                <span className="font-bold block">Payment Notice</span>
                 <span>{errorMessage}</span>
               </div>
             </div>
@@ -200,15 +209,15 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               type="button"
               onClick={handleUpgradeNow}
               disabled={loading}
-              className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+              className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-red-600 via-amber-600 to-yellow-600 hover:from-red-500 hover:to-yellow-500 text-white font-bold text-sm shadow-lg shadow-red-600/20 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" /> Redirecting to {selectedGateway}...
+                  <Loader2 className="w-4 h-4 animate-spin" /> Redirecting to JazzCash...
                 </>
               ) : (
                 <>
-                  Upgrade Now <ArrowRight className="w-4 h-4" />
+                  Pay with JazzCash <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
@@ -216,7 +225,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
 
           <div className="mt-4 text-center">
             <p className="text-[11px] text-slate-500 flex items-center justify-center gap-1">
-              <Lock className="w-3 h-3 text-slate-400" /> Secure 256-Bit Encrypted Payment Verification
+              <Lock className="w-3 h-3 text-slate-400" /> Secure Encrypted JazzCash Payment Verification
             </p>
           </div>
         </div>

@@ -20,7 +20,7 @@ export interface PaymentRecord {
   transactionId: string;
   amount: number;
   currency: string;
-  paymentMethod: "JazzCash" | "Easypaisa" | "Stripe" | "PayPal" | string;
+  paymentMethod: "JazzCash" | string;
   status: "completed" | "pending" | "failed";
   purchaseDate: string;
   expiryDate: string;

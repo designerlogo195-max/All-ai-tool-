@@ -125,7 +125,7 @@ export const AdminPaymentsView: React.FC = () => {
           <div className="mt-4 flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-extrabold text-white">{totalTransactions}</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">JazzCash, Easypaisa, Stripe, PayPal</p>
+          <p className="text-[11px] text-slate-500 mt-1">JazzCash Merchant Gateway</p>
         </div>
       </div>
 
